@@ -1,4 +1,4 @@
-name = "Qwen4 35B-A3B Halo"
+name = "Qwen4 35B-A3B CURV-Q4_K_G"
 runtime = "gufo"
 vendor = "qwen"
 architecture = "moe"
@@ -13,23 +13,25 @@ reasoning_efforts = ["low", "high", "xhigh"]
 gpu = "amd-strix-halo"
 measured = "measurements/qwen4-35b-a3b-halo-gufo-strix-halo.toml"
 
-# curv-institute's open Strix Halo build of Qwen4-35B-A3B, quantized from Qwen's BF16 release
-# (Qwen/Qwen4-35B-A3B@c93e56b88723044caa5fb44d752795e41f7a0cc8) with a per-tensor type map chosen
-# and judged for coding agents: the transformer trunk in the first shard, the n-gram embedding
-# table in the second, and the BF16 vision projector. The trunk keeps the blk.40 multi-token-
-# prediction head, so the same files also run with --speculative mtp.
-# TODO: pin the published revision, confirm the file names once the repo is uploaded, and
-# confirm the final trunk still carries blk.40.
+# curv-institute's open Strix Halo build of Qwen4-35B-A3B (folder CURV-Q4_K_G), quantized from Qwen's BF16
+# release (Qwen/Qwen4-35B-A3B@c93e56b88723044caa5fb44d752795e41f7a0cc8): GPTQ-rounded routed-expert gate/up
+# (Q4_K in layers 0-11 and 28-39, Q5_K in 12-27), expert down Q5_K, dense tensors Q8_0, output Q6_K. The
+# transformer trunk is the first shard (24.4 GB, 1.2% smaller than unsloth UD-Q4_K_XL's), the n-gram embedding
+# table (IQ4_NL) the second, and the BF16 vision projector sits at the repo root. The trunk keeps the blk.40
+# multi-token-prediction head (Q8_0), so the same files also run with --speculative mtp.
+# Judged against unsloth UD-Q4_K_XL by a release gate frozen before the held-out data was read
+# (verdict: TODO-WIN-MATCH-OR-DECLINE; held-out action KL TODO, agent pass rate TODO/41 vs TODO/41).
+# TODO: pin the 40-hex revision of the upload that adds CURV-Q4_K_G.
 [[artifacts]]
-repo = "curv-institute/Qwen4-35B-A3B-Halo-GGUF"
+repo = "curv-institute/Qwen4-35B-A3B-GGUF"
 revision = "TODO-40-hex-commit-of-the-published-weights"
 license = "apache-2.0"
 files = [
-  "Qwen4-35B-A3B-Halo-00001-of-00002.gguf",
-  "Qwen4-35B-A3B-Halo-00002-of-00002.gguf",
+  "CURV-Q4_K_G/Qwen4-35B-A3B-CURV-Q4_K_G-00001-of-00002.gguf",
+  "CURV-Q4_K_G/Qwen4-35B-A3B-CURV-Q4_K_G-00002-of-00002.gguf",
   "mmproj-BF16.gguf",
 ]
-model = "Qwen4-35B-A3B-Halo-00001-of-00002.gguf"
+model = "CURV-Q4_K_G/Qwen4-35B-A3B-CURV-Q4_K_G-00001-of-00002.gguf"
 
 # RadixArk's DFlash2 block-diffusion drafter for Qwen4 35B-A3B, converted by gufo-org to Q4_K_M
 # GGUF (240 MB) and passed to --dflash-model via the runtime's `draft` input. Gufo runs it on
