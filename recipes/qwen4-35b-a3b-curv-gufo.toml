@@ -7,11 +7,11 @@ input = ["text", "image"]
 # Its chat template refuses any other effort (pi's default is medium) with a 400.
 reasoning_efforts = ["low", "high", "xhigh"]
 
-# TODO: run ./tools/bench qwen4-35b-a3b-halo-gufo --output measurements/qwen4-35b-a3b-halo-gufo-strix-halo.toml
+# TODO: run ./tools/bench qwen4-35b-a3b-curv-gufo --output measurements/qwen4-35b-a3b-curv-gufo-strix-halo.toml
 # on the published Gufo 0.41 image once the weights are final.
 [[hardware]]
 gpu = "amd-strix-halo"
-measured = "measurements/qwen4-35b-a3b-halo-gufo-strix-halo.toml"
+measured = "measurements/qwen4-35b-a3b-curv-gufo-strix-halo.toml"
 
 # curv-institute's open Strix Halo build of Qwen4-35B-A3B (folder CURV-Q4_K_G), quantized from Qwen's BF16
 # release (Qwen/Qwen4-35B-A3B@c93e56b88723044caa5fb44d752795e41f7a0cc8): GPTQ-rounded routed-expert gate/up
@@ -24,7 +24,7 @@ measured = "measurements/qwen4-35b-a3b-halo-gufo-strix-halo.toml"
 # TODO: pin the 40-hex revision of the upload that adds CURV-Q4_K_G.
 [[artifacts]]
 repo = "curv-institute/Qwen4-35B-A3B-GGUF"
-revision = "TODO-40-hex-commit-of-the-published-weights"
+revision = "6fe4851e423304afcb4d5be1fefcc80055fe890a"
 license = "apache-2.0"
 files = [
   "CURV-Q4_K_G/Qwen4-35B-A3B-CURV-Q4_K_G-00001-of-00002.gguf",
