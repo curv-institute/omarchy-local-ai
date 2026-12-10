@@ -1,0 +1,70 @@
+name = "Qwen4 35B-A3B Halo"
+runtime = "gufo"
+vendor = "qwen"
+architecture = "moe"
+# Screenshots and photos through its vision projector, which loads on first use.
+input = ["text", "image"]
+# Its chat template refuses any other effort (pi's default is medium) with a 400.
+reasoning_efforts = ["low", "high", "xhigh"]
+
+# TODO: run ./tools/bench qwen4-35b-a3b-halo-gufo --output measurements/qwen4-35b-a3b-halo-gufo-strix-halo.toml
+# on the published Gufo 0.41 image once the weights are final.
+[[hardware]]
+gpu = "amd-strix-halo"
+measured = "measurements/qwen4-35b-a3b-halo-gufo-strix-halo.toml"
+
+# curv-institute's open Strix Halo build of Qwen4-35B-A3B, quantized from Qwen's BF16 release
+# (Qwen/Qwen4-35B-A3B@c93e56b88723044caa5fb44d752795e41f7a0cc8) with a per-tensor type map chosen
+# and judged for coding agents: the transformer trunk in the first shard, the n-gram embedding
+# table in the second, and the BF16 vision projector. The trunk keeps the blk.40 multi-token-
+# prediction head, so the same files also run with --speculative mtp.
+# TODO: pin the published revision, confirm the file names once the repo is uploaded, and
+# confirm the final trunk still carries blk.40.
+[[artifacts]]
+repo = "curv-institute/Qwen4-35B-A3B-Halo-GGUF"
+revision = "TODO-40-hex-commit-of-the-published-weights"
+license = "apache-2.0"
+files = [
+  "Qwen4-35B-A3B-Halo-00001-of-00002.gguf",
+  "Qwen4-35B-A3B-Halo-00002-of-00002.gguf",
+  "mmproj-BF16.gguf",
+]
+model = "Qwen4-35B-A3B-Halo-00001-of-00002.gguf"
+
+# RadixArk's DFlash2 block-diffusion drafter for Qwen4 35B-A3B, converted by gufo-org to Q4_K_M
+# GGUF (240 MB) and passed to --dflash-model via the runtime's `draft` input. Gufo runs it on
+# Qwen4 from 0.41; 0.40 refuses DFlash2 for every Qwen4 file.
+[[artifacts]]
+repo = "gufo-org/Qwen4-35B-A3B-DFlash2-GGUF"
+revision = "66d7eb473e4a26ce6331e7cf78a2551b439e341a"
+license = "apache-2.0"
+files = ["Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"]
+draft = "Qwen4-35B-A3B-DFlash2-Q4_K_M.gguf"
+
+# Full 256K window with two concurrent sessions (--sessions 2) and demand-mapped K/V.
+# On 128 GB+ machines Gufo sizes its RAM prompt cache automatically (up to 32 GiB).
+# TODO: peaks from tools/bench on a 128 GB Strix Halo with the final weights.
+[[variant]]
+ctx = 262144
+peak_ram_gib = "TODO"
+peak_gpu_gib = "TODO"
+
+# On 64 GB machines cap the RAM prompt cache at 4 GiB so repeated prefixes stay warm
+# while leaving room for both 256K sessions and the desktop.
+# TODO: peaks measured with this cap; confirm the final build fits a 64 GB machine beside the desktop.
+[[variant]]
+ctx = 262144
+peak_ram_gib = "TODO"
+peak_gpu_gib = "TODO"
+args = ["--cache-ram-bytes", "4294967296"]
+
+# Qwen4's recommended thinking-mode defaults (Qwen/Qwen4-35B-A3B model card).
+[sampling]
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+
+# DFlash2 takes its drafter through --dflash-model (mapped by `draft`) and images their
+# projector through --mmproj.
+[server]
+args = ["--speculative", "dflash2", "--sessions", "2", "--mmproj", "/models/mmproj-BF16.gguf"]

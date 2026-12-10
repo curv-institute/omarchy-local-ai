@@ -1,0 +1,34 @@
+# DRAFT review of the Gufo 0.41.0 image, to be completed after Omacom publishes it from images/gufo.
+# TODO: rename to reviews/gufo-<first 12 hex of the published digest>.toml, fill every TODO, delete
+# these comment lines, and point runtimes/gufo.toml's image and review at it (keep the 0.40 review).
+#
+# Already established before publication (2026-12-10, on the locally built localhost/halo-gufo:0.41.0
+# from this Containerfile; recheck on the published image):
+# - ghcr.io/gufo-org/toolboxes/gufo-runtime:0.41.0 (and :0.41) resolve anonymously to
+#   sha256:d7dd91fb093320dd655deaf8bf8a6c58ae38e383aaf5272c774ccf6a6a0a15c3, whose config labels
+#   org.opencontainers.image.version=0.41.0 and org.gufo.engine.revision=06aea4c2a05a199eb053e10a14ec6ee4b858673f,
+#   the commit gufo-org/gufo's v0.41.0 tag points to (release published 2026-12-08).
+# - LICENSE at 06aea4c hashes as dc53ee4f..., unchanged since 0.28.1; the image's
+#   share/licenses/gufo/LICENSE hashes the same.
+# - The Containerfile's staging finds every path it looks for: bin/.gufo-wrapped, the glibc ld.so it
+#   names, the rocm-runtime path in the wrapper, the bash shebang, lib/gufo/*.so, hipblaslt/rocblas
+#   gfx1151 kernels, rocm-device-libs bitcode and the XRT plugin. The staged /nix/store holds the same
+#   61 packages as the 0.40.0 image (gufo-0.40.0 replaced by gufo-0.41.0, all other store paths
+#   identical) and its ELF dependency walk matches 0.40.0's exactly. serve and the Caddyfile are unchanged.
+# - New third-party notices in share/licenses/gufo/third-party: LICENSE.deepseek41flash (MIT) and
+#   xolotl-expert-rank.txt (MIT, an expert ranking used only as a cache hint for DeepSeek V4.1 Flash).
+image = "TODO: ghcr.io/omacom/omarchy-local-ai/gufo@sha256:<published digest>"
+publisher = "TODO: Omacom (published by .github/workflows/images.yml as gufo:0.41.0-<run number> from images/gufo: Gufo 0.41.0 runtime closure from gufo-runtime with Caddy 2.11.9 in front)"
+reviewer = "TODO"
+date = "TODO"
+version = "Gufo 0.41.0 (06aea4c), runtime closure extracted from ghcr.io/gufo-org/toolboxes/gufo-runtime@sha256:d7dd91fb093320dd655deaf8bf8a6c58ae38e383aaf5272c774ccf6a6a0a15c3 onto scratch; Caddy 2.11.9 (linux amd64 release, SHA-512 verified) and static busybox from alpine@sha256:9db2934886712d877c932e07249c75a59e6ca27adfbccc05261987a17bef2d63"
+source = "open (MIT), https://github.com/gufo-org/gufo; Caddy open (Apache-2.0), https://github.com/caddyserver/caddy; image recipe images/gufo in https://github.com/omacom/omarchy-local-ai"
+license_url = "https://raw.githubusercontent.com/gufo-org/gufo/06aea4c2a05a199eb053e10a14ec6ee4b858673f/LICENSE"
+license_sha256 = "dc53ee4f56ce33a1587e64df04b0d9ace8abd3e875e2b00f6f9f292405bf1001"
+checked = [
+  "TODO license: MIT for Gufo's code (the LICENSE at 06aea4c hashes as above, unchanged since 0.28.1); adapted code and dependencies keep their notices in /nix/store/*-gufo-*/share/licenses/gufo (new in 0.41: third-party/LICENSE.deepseek41flash and third-party/xolotl-expert-rank.txt, both MIT); Caddy is Apache-2.0, shipped in /usr/share/licenses/caddy; busybox-static is GPL-2.0-only",
+  "TODO build: images/gufo's Containerfile stages only Gufo's Nix/ELF runtime closure (ROCm 10.1 runtime, hipblaslt/rocblas gfx1151 kernels, rocm-device-libs, XRT plugin, matching glibc bash/curl) onto scratch with Caddy 2.11.9, static busybox, Caddyfile and serve (<compressed size> MB compressed, <n> layers); built and published as 0.41.0-<run> by .github/workflows/images.yml (run <id>)",
+  "TODO behavior: loads models from local paths only; fetches client-supplied image URLs, which the internal network blocks",
+  "TODO auth: Gufo has had no API key since 0.29 (gufo-org/gufo#957), so serve puts Gufo on the container's loopback (127.0.0.1:18080) and Caddy, with its admin API, automatic HTTPS and config persistence off, on the model's port, refusing every request without 'Authorization: Bearer $GUFO_API_KEY'; serve refuses to start with an empty key",
+  "TODO acceptance (<date>): pulled anonymously from GHCR and verified on Strix Halo under read-only root, all capabilities dropped, no-new-privileges and --network none: gufo --version reports 0.41.0 (06aea4c), gufo diagnose --section extensions --json reports all <n> extensions/providers available (including qwen4_35b_a3b), Caddy returns 401 without or with a wrong key, 200 with the right key, and refuses an empty key; live Qwen4 35B-A3B Halo + DFlash2 + mmproj chat, vision, tools/bench and SIGTERM stop verified; every other recipe on the gufo runtime (inkling-2-mini-gufo, qwen3.8-flash-next-gufo, qwen4-35b-a3b-gufo) starts and is rebenched",
+]
