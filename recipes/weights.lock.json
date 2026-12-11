@@ -2494,6 +2494,23 @@
         "size": 93939
       }
     ],
+    "curv-institute/Qwen4-35B-A3B-GGUF@61f6b16ddb2cd2028fbdb39e082d528fa9d44b4c": [
+      {
+        "path": "CURV-Q4_K_G/Qwen4-35B-A3B-CURV-Q4_K_G-00001-of-00002.gguf",
+        "sha256": "e25bb6285f4b18638b93686e541653a4d2a04a72945224b54ee50f830431ac84",
+        "size": 24419369056
+      },
+      {
+        "path": "CURV-Q4_K_G/Qwen4-35B-A3B-CURV-Q4_K_G-00002-of-00002.gguf",
+        "sha256": "284ea28302b1c18dba1d0d30aa8cbdd687597cd55d829f044adaf967d1555172",
+        "size": 11520261056
+      },
+      {
+        "path": "mmproj-BF16.gguf",
+        "sha256": "fa3362663e3f003bf4b5af85b263beab3f9ca2deb1375b4237445cba3e159b2e",
+        "size": 902822112
+      }
+    ],
     "deepseek-ai/DeepSeek-V4.1-Flash-1017@1bae0e1088993b9b82de08f59de5be5a34e42170": [
       {
         "git_oid": "09917a9139b22d5bf8be52132787f435147b1020",
