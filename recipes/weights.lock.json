@@ -2494,14 +2494,14 @@
         "size": 93939
       }
     ],
-    "curv-institute/Qwen4-35B-A3B-GGUF@61f6b16ddb2cd2028fbdb39e082d528fa9d44b4c": [
+    "curv-institute/Qwen4-35B-A3B-GGUF@c8b4d190b7686106aab4a79e5e14549d4878760d": [
       {
-        "path": "CURV-Q4_K_G/Qwen4-35B-A3B-CURV-Q4_K_G-00001-of-00002.gguf",
-        "sha256": "e25bb6285f4b18638b93686e541653a4d2a04a72945224b54ee50f830431ac84",
-        "size": 24419369056
+        "path": "CURV-Q4_K_G2/Qwen4-35B-A3B-CURV-Q4_K_G2-00001-of-00002.gguf",
+        "sha256": "5716af064e8665272df594354f51f0678f29b13b6b660799610bc9597c74ed9d",
+        "size": 24660009056
       },
       {
-        "path": "CURV-Q4_K_G/Qwen4-35B-A3B-CURV-Q4_K_G-00002-of-00002.gguf",
+        "path": "CURV-Q4_K_G2/Qwen4-35B-A3B-CURV-Q4_K_G2-00002-of-00002.gguf",
         "sha256": "284ea28302b1c18dba1d0d30aa8cbdd687597cd55d829f044adaf967d1555172",
         "size": 11520261056
       },
