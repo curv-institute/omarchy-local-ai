@@ -3859,7 +3859,10 @@ def voice_variant(recipe, variant, profile, gpu, ctx):
   """Choose the largest setup that fits beside existing workloads."""
   available, gpu_free = free_memory(gpu)
   uma_free = _uma_vram_free_gib(gpu)
+  limit = None if ctx else default_ctx_limit(recipe, profile, gpu)
   for candidate in ordered_variants(recipe, gpu):
+    if limit is not None and (candidate.get("ctx") or 0) > limit:
+      continue
     if ((not ctx or candidate.get("ctx") == ctx) and fits(candidate, profile, gpu)[0]
         and candidate["peak_gpu_gib"] <= gpu["memory_gib"]
         and _has_headroom(candidate, available, gpu_free, uma_free)):

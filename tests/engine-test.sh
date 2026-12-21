@@ -511,6 +511,26 @@ with (patch.object(a, "load_catalog", return_value=laptop_catalog),
         a.cmd_use([laptop_inkling, "--detach"]) == 0
         and launch.call_args.args[0][-4:] == ["--ctx", "32768", "--gpu", "intel-arc-140v"])
   a.clear_installing(laptop_inkling)
+
+with (patch.object(a, "load_catalog", return_value=laptop_catalog),
+      patch.object(a, "machine_profile", return_value=laptop),
+      patch.object(a, "load_model", return_value=None),
+      patch.object(a, "Lock"),
+      patch.object(a, "unit_props", return_value={"ActiveState": "inactive"}),
+      patch.object(a, "free_memory", return_value=(25, 23)),
+      patch.object(a, "check_headroom", return_value=(25, 23)),
+      patch.object(a, "load_installing", return_value=None),
+      patch.object(a, "begin_installing"),
+      patch.object(a, "update_installing"),
+      patch.object(a, "_use_setup", return_value=0) as voice_setup):
+  check("automatic Voice setup keeps the 32K Arc 140V default even when 131K fits",
+        a.cmd_use([laptop_inkling, "--for-voice"]) == 0
+        and voice_setup.call_args.args[1]["ctx"] == 32768,
+        repr(voice_setup.call_args.args[1]))
+  check("Voice can explicitly request the fitting 131K context",
+        a.cmd_use([laptop_inkling, "--for-voice", "--ctx", "131072"]) == 0
+        and voice_setup.call_args.args[1]["ctx"] == 131072,
+        repr(voice_setup.call_args.args[1]))
 # Fit goes by the card's size: a card that also drives a desktop can't give the largest variant its
 # 15 GiB, however many models stop, so use sets up the next one that fits what the card can give.
 full_variant = {"peak_ram_gib": 4, "peak_gpu_gib": 15}
