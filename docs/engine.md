@@ -115,7 +115,7 @@ A measurement on the machine's class is not needed; it gives the panel speeds to
 also checks current free RAM and GPU memory. Static fit reserves 8 GiB for the desktop.
 Variants sized for N1x laptops can set `n1x_desktop_reserve_gib` for the Linux-visible RAM left after firmware reservations. Regular recipes need an N1x measurement and must reserve at least 6 GiB when they set this field. Experimental recipes can set a smaller positive reserve.
 
-The 32 GB RTX Spark class recommends Qwen4 35B-A3B IQ3_XXS at 32K first for text and Voice replies, with Inkling 2 Mini IQ3_S at 64K as the alternative. The measured Qwen4 preset leaves 6.31 GiB outside the model during Voice on an N1x with 25.43 GiB of Linux-visible RAM.
+The 32 GB RTX Spark class recommends Qwen4 35B-A3B IQ3_XXS first for text and Voice replies, with Inkling 2 Mini IQ3_S at 64K as the alternative. The measured 128K Qwen4 preset leaves 6.39 GiB outside the model on the capped N1x. The Voice first-clause timing in `best.toml` was measured at 32K for Qwen4.
 
 Qwen4 35B-A3B IQ3_S at 64K leaves about 3 GiB for the desktop on a 32 GB RTX Spark N1x. To try this preset, run `omarchy models use qwen4-35b-a3b-iq3s-llamacpp-cuda-arm64`.
 
