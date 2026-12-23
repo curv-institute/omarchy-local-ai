@@ -491,6 +491,9 @@ inkling_recipe = laptop_catalog.recipes[laptop_inkling]
 _, inkling_argv, _, _ = a.server_invocation(laptop_catalog.runtimes[inkling_recipe["runtime"]], inkling_recipe,
                                             default_variant, {"model": "fixture.gguf"}, laptop_inkling)
 check("the Arc 140V Inkling runner is configured for 32K", inkling_argv[inkling_argv.index("--ctx-size") + 1] == "32768")
+check("the 32K Inkling runner keeps the conversation cache disabled and checkpoints limited",
+      "--cache-ram" in inkling_argv and inkling_argv[inkling_argv.index("--cache-ram") + 1] == "0"
+      and "--ctx-checkpoints" in inkling_argv and inkling_argv[inkling_argv.index("--ctx-checkpoints") + 1] == "8")
 inkling_row = next(row for row in a.recipe_listing(laptop_catalog, laptop) if row["id"] == laptop_inkling)
 check("the Arc 140V listing advertises 32K without the 131K benchmark's speeds",
       inkling_row["available"] and inkling_row["best"] and inkling_row["context"] == 32768
