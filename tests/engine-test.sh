@@ -4642,6 +4642,44 @@ with tempfile.TemporaryDirectory() as udir:
       raises("resolve_endpoint --local reports activating model as starting",
              lambda: a.resolve_endpoint("upscale", local_only=True), "still starting")
 
+    # --start starts a stopped or still starting local model, and only when nothing else is running.
+    unit = {}
+    def fake_start(argv):
+      unit["started"] = argv
+      print("Started")
+      return 0
+    def fake_systemctl(*args, **kwargs):
+      unit["ActiveState"] = "active"
+    with patch.object(a, "known_models", return_value=["nomos8k-sc-4x"]), \
+         patch.object(a, "load_model", return_value=local_dgpu_manifest), \
+         patch.object(a, "unit_props", side_effect=lambda *args: unit), \
+         patch.object(a, "warming", return_value=False), \
+         patch.object(a, "port_for", return_value=uport), \
+         patch.object(a, "key_path", return_value=str(key_file)), \
+         patch.object(a, "load_remotes", return_value=remote_cfg), \
+         patch.object(a, "load_network", return_value=remote_net), \
+         patch.object(a, "remote_key_path", return_value=str(key_file)), \
+         patch.object(a, "systemctl", side_effect=fake_systemctl), \
+         patch.object(a, "cmd_start", side_effect=fake_start) as starter:
+      unit["ActiveState"] = "inactive"
+      check("resolve --start prefers a running paired model to starting a local one",
+            a.resolve_endpoint("upscale", start=True)["remote"] and not starter.called)
+      for state, argv in (("inactive", ["--local"]), ("activating", ["--model", "nomos8k-sc-4x"])):
+        unit.clear()
+        unit["ActiveState"] = state
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(sys, "stdout", out), patch.object(sys, "stderr", err):
+          rc = a.cmd_resolve(["upscale", "--start", *argv])
+        check(f"resolve --start waits for a local model that is {state}, with only its endpoint on stdout",
+              rc == 0 and unit["started"] == ["nomos8k-sc-4x"]
+              and json.loads(out.getvalue())["key_file"] == str(key_file)
+              and err.getvalue().startswith("Starting nomos8k-sc-4x\n"))
+      unit["ActiveState"] = "inactive"
+      starter.side_effect = a.LocalError("Not enough memory to start model")
+      with patch.object(sys, "stderr", io.StringIO()):
+        raises("resolve --start passes on why a model can't start",
+               lambda: a.resolve_endpoint("upscale", local_only=True, start=True), "Not enough memory")
+
     # Stale network.json triggers write_network refresh so stopped/newly-started remotes update cleanly.
     stale_net = dict(remote_net, updated_ms=0)
     with patch.object(a, "known_models", return_value=[]), \

@@ -8604,11 +8604,23 @@ def _local_kind_candidates(kind, recipe_filter=None):
   return ready, inactive
 
 
-def resolve_endpoint(kind, model=None, host=None, local_only=False):
+def start_endpoint(kind, rid):
+  """Start a local model and return its endpoint once it's healthy. What the start says goes to
+  stderr: stdout is the endpoint's."""
+  with contextlib.redirect_stdout(sys.stderr):
+    say(f"Starting {rid}")
+    if cmd_start([rid]) == 0:
+      # Waits for a start systemd was already making, which cmd_start leaves to it.
+      systemctl("start", unit_name(rid))
+  return resolve_endpoint(kind, model=rid)
+
+
+def resolve_endpoint(kind, model=None, host=None, local_only=False, start=False):
   """Choose an active local or paired tailnet endpoint for `kind`.
 
   When both a local integrated GPU model and a paired remote model are active,
   prefer the remote machine's firepower unless --local or --model is given.
+  With start, a local model that would do but isn't running is started.
   """
   if kind not in KINDS:
     raise LocalError(f"Unknown model kind: {kind} (expected one of {', '.join(KINDS)})")
@@ -8644,6 +8656,8 @@ def resolve_endpoint(kind, model=None, host=None, local_only=False):
     if active:
       return active[0]
     if inactive:
+      if start:
+        return start_endpoint(kind, model)
       if inactive[0]["starting"]:
         raise LocalError(f"{model} is still starting. Try again in a moment.")
       raise LocalError(f"{model} is stopped. Start it with: omarchy models start {model}")
@@ -8668,6 +8682,8 @@ def resolve_endpoint(kind, model=None, host=None, local_only=False):
     return local_active[0]
   if local_inactive:
     rid = local_inactive[0]["label"]
+    if start:
+      return start_endpoint(kind, rid)
     if local_inactive[0]["starting"]:
       raise LocalError(f"{kind.capitalize()} model {rid} is still starting. Try again in a moment.")
     raise LocalError(f"{kind.capitalize()} model {rid} is stopped. Start it with: omarchy models start {rid}")
@@ -8686,8 +8702,9 @@ def cmd_resolve(argv):
   parser.add_argument("--model", help="Target local <recipe> or paired <host>/<recipe>")
   parser.add_argument("--host", help="Target an active paired model on <host>")
   parser.add_argument("--local", action="store_true", help="Use a local model only")
+  parser.add_argument("--start", action="store_true", help="Start a stopped local model when no other is running")
   args = parser.parse_args(argv)
-  target = resolve_endpoint(args.kind, model=args.model, host=args.host, local_only=args.local)
+  target = resolve_endpoint(args.kind, model=args.model, host=args.host, local_only=args.local, start=args.start)
   print(json.dumps({
     "label": target["label"],
     "kind": target["kind"],
