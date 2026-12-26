@@ -4445,6 +4445,7 @@ with tempfile.TemporaryDirectory() as udir:
   key_file.chmod(0o600)
   stub = ud / "stub-upscaler"
   # Copy input PNG to output path (simulates realesrgan-ncnn-vulkan -i IN -o OUT).
+  # While the "slow" file exists, note the process and hang like a long upscale instead.
   stub.write_text(
     "#!/bin/sh\n"
     "IN=''; OUT=''\n"
@@ -4455,6 +4456,7 @@ with tempfile.TemporaryDirectory() as udir:
     "    *) shift ;;\n"
     "  esac\n"
     "done\n"
+    f"[ -e '{ud}/slow' ] && echo $$ >>'{ud}/pids' && exec sleep 60\n"
     "cp \"$IN\" \"$OUT\"\n"
   )
   stub.chmod(0o700)
@@ -4613,6 +4615,37 @@ with tempfile.TemporaryDirectory() as udir:
               cresp.status == 200 and cbody.startswith(b"\x89PNG\r\n\x1a\n"))
       finally:
         conn.close()
+
+      # A client that leaves takes its upscale with it, whether that is running or waiting its turn.
+      def post_upscale():
+        client = a.http.client.HTTPConnection("127.0.0.1", uport, timeout=10)
+        client.request("POST", "/v1/images/upscale", body=tiny_png, headers={"Authorization": "Bearer upscale-test-secret-key"})
+        return client
+      def wait_until(condition):
+        deadline = time.monotonic() + 5
+        while not condition() and time.monotonic() < deadline:
+          time.sleep(0.02)
+        return condition()
+      slow, pids = ud / "slow", ud / "pids"
+      slow.touch()
+      running = post_upscale()
+      wait_until(lambda: pids.exists() and pids.read_text().endswith("\n"))
+      slow_pid = int(pids.read_text())
+      waiting = post_upscale()
+      time.sleep(0.3)
+      waiting.close()
+      time.sleep(0.5)
+      slow.unlink()
+      following = post_upscale()
+      time.sleep(0.3)
+      check("upscale-server keeps working for a connected client when a waiting one leaves", Path(f"/proc/{slow_pid}").exists())
+      running.close()
+      check("upscale-server kills the upscale of a client that disconnects", wait_until(lambda: not Path(f"/proc/{slow_pid}").exists()))
+      started = time.monotonic()
+      fresp = following.getresponse()
+      check("upscale-server gives the slot of a waiting client that left to the next, which starts once the running one is cancelled",
+            fresp.status == 200 and fresp.read().startswith(b"\x89PNG") and time.monotonic() - started < 2)
+      following.close()
 
     # Local discrete GPU wins when ready, but an activating or warming local discrete GPU falls back to active remote.
     with patch.object(a, "known_models", return_value=["nomos8k-sc-4x"]), \
