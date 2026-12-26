@@ -5478,6 +5478,9 @@ def _use_setup(rid, variant, args, catalog, profile, gpu, fresh, measured_load=N
   clear_installing(rid)
   prune_filesets(rid, fileset)
   if previous:
+    # The model runs by now: weights that can't be deleted wait for the next remove.
+    with contextlib.suppress(OSError):
+      prune_blobs({blob_path(record) for record in previous["files"]})
     prune_image(previous)
   refresh_list_cache(catalog, profile)
   write_status(catalog, profile)
@@ -6829,6 +6832,17 @@ def _remove_files(rid, setup_image=None, *, keep_blobs=None, keep_images=()):
   model_dir = os.path.join(data_dir(), "models", rid)
   if os.path.isdir(model_dir):
     shutil.rmtree(model_dir)
+  freed = prune_blobs(candidates)
+  kept_images = {other.get("image") for other in survivors}.union(keep_images)
+  images = []
+  for image in sorted(removed_images - kept_images):
+    if subprocess.run(["podman", "rmi", image], capture_output=True).returncode == 0:
+      images.append(image)
+  return freed, images
+
+
+def prune_blobs(candidates):
+  """Drop the weights no file set links any more, of `candidates`, or of them all with None."""
   freed = 0
   # A blob stays only while another recipe's files link it. A link from
   # outside the store, like the --seed copy it was set up from, isn't a
@@ -6852,12 +6866,7 @@ def _remove_files(rid, setup_image=None, *, keep_blobs=None, keep_images=()):
       if info.st_nlink == 1:
         freed += info.st_size
       os.unlink(path)
-  kept_images = {other.get("image") for other in survivors}.union(keep_images)
-  images = []
-  for image in sorted(removed_images - kept_images):
-    if subprocess.run(["podman", "rmi", image], capture_output=True).returncode == 0:
-      images.append(image)
-  return freed, images
+  return freed
 
 
 def cmd_profile(argv):
