@@ -1,0 +1,17 @@
+image = "ghcr.io/omacom/omarchy-local-ai/sdcpp@sha256:79c03c12f2a7cc813cf99073d6391e6f661d1400a7170b361b231996aec5e09e"
+publisher = "Omacom (images/sdcpp, GitHub Actions run 51880393785, published as addada67-329)"
+reviewer = "Claude Opus 5.6 in Claude Code for felixkarevo"
+date = "2026-12-26"
+version = "stable-diffusion.cpp addada676a2a1f23b49c69ad416185b72b74084d with the SIGINT/SIGTERM patch, staged onto scratch with Arch's Mesa RADV/ANV and the libraries NVIDIA's Vulkan driver loads"
+source = "open (MIT), https://github.com/leejet/stable-diffusion.cpp; image recipe images/sdcpp/Containerfile"
+license_url = "https://raw.githubusercontent.com/leejet/stable-diffusion.cpp/addada676a2a1f23b49c69ad416185b72b74084d/LICENSE"
+license_sha256 = "b53fa08f515cb5a6fff7b9fd8fcd0961a4b80df29d74372d25e1f9171aa042ee"
+checked = [
+  "License: the MIT source license hashes as above inside the image. Licenses of the packages added since the last review (libX11, libXext, libxcb, libXau, libXdmcp, libglvnd) ship under /usr/share/licenses.",
+  "Build: sd-server has no AVX-512 (%zmm) instructions. The API key patch is gone, as upstream takes --api-key-file itself, so a runtime on this image must pass the key that way.",
+  "GPU: with an NVIDIA GPU through CDI (RTX 4090, driver 620.70.06) sd-server lists it as Vulkan0. The RADV and ANV ICDs are present. No AMD or Intel GPU was at hand to run them.",
+  "Isolation: ran with a read-only root and weights, tmpfs at /tmp, no capabilities and no-new-privileges, under Docker rather than Podman. With --network none, an outbound request fails.",
+  "Authentication: /v1/models, the status endpoint and /v1/images/generations returned 401 without the key or with a wrong one; the first two returned 200 and the last an image with it. The key is not in the server's arguments.",
+  "Generation: FLUX.2 Klein 4B and Z-Image Turbo made clean 1024x1024 images, with and without --offload-to-cpu, and again with fp16, bf16 and cooperative matrices off.",
+  "Lifecycle: the server exited 0 within 2.1 seconds of SIGTERM after generation.",
+]
