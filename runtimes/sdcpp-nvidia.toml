@@ -2,9 +2,9 @@
 # the CUDA images' kernels (sdcpp-cuda-x86 starts at Ampere). The same images/sdcpp image as
 # the sdcpp runtime: the driver and its Vulkan ICD arrive through CDI.
 # The engine mounts a private key file for sd-server.
-image = "ghcr.io/omacom/omarchy-local-ai/sdcpp@sha256:79c03c12f2a7cc813cf99073d6391e6f661d1400a7170b361b231996aec5e09e"
+image = "ghcr.io/omacom/omarchy-local-ai/sdcpp@sha256:72b21f2937f258be354a18fbed61bdcd5b77f3a319a0798730ba646af56a7c19"
 tier = "third-party"
-review = "reviews/sdcpp-79c03c12f2a7.toml"
+review = "reviews/sdcpp-72b21f2937f2.toml"
 api = "sdcpp"
 port = 1234
 # Where the CPU can address all of VRAM (resizable BAR), ggml keeps the weights in that mapping, and FLUX.2 Klein
