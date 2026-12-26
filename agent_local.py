@@ -1441,12 +1441,6 @@ def validate_recipe(rid, recipe, runtimes, root=None, invalid_runtimes=()):
       errors.append(f"{where}.hardware[{index}].ram_class: measurements are per chip, not per RAM class")
     if "vram_class" in entry:
       errors.append(f"{where}.hardware[{index}].vram_class: measurements are per chip, not per VRAM class")
-    if "default_ctx_by_ram_class" in entry:
-      defaults = entry["default_ctx_by_ram_class"]
-      if not (kind == "text" and isinstance(defaults, dict) and defaults and all(
-          ram_class in {str(size) for size in RAM_CLASSES} and type(ctx) is int and ctx > 0
-          for ram_class, ctx in defaults.items())):
-        errors.append(f"{where}.hardware[{index}].default_ctx_by_ram_class: map RAM class to positive context limits for a text model")
     if not _safe_string(entry.get("gpu"), f"{where}.hardware[{index}].gpu", errors):
       continue
     if "platform" in entry and not _safe_string(entry.get("platform"), f"{where}.hardware[{index}].platform", errors):
@@ -1516,6 +1510,9 @@ def validate_recipe(rid, recipe, runtimes, root=None, invalid_runtimes=()):
       continue
     if not isinstance(variant.get("peak_ram_gib"), (int, float)) or isinstance(variant.get("peak_ram_gib"), bool) or variant["peak_ram_gib"] <= 0:
       errors.append(f"{at}.peak_ram_gib: must be a positive number")
+    opt_in = variant.get("ctx_opt_in", [])
+    if not isinstance(opt_in, list) or not all(isinstance(family, str) for family in opt_in):
+      errors.append(f"{at}.ctx_opt_in: must be a list of GPU families")
     if "n1x_desktop_reserve_gib" in variant:
       reserve = variant["n1x_desktop_reserve_gib"]
       if type(reserve) not in (int, float) or not 0 < reserve <= RESERVE_GIB:
@@ -1930,16 +1927,6 @@ def ordered_variants(recipe, gpu):
                 key=lambda v: (v.get("ctx") or 0, discrete and discrete_variant(v), v["peak_ram_gib"]), reverse=True)
 
 
-def default_ctx_limit(recipe, profile, gpu):
-  if not gpu.get("unified"):
-    return None
-  ram_class = str(profile.get("ram_class"))
-  return min((hw["default_ctx_by_ram_class"][ram_class]
-              for hw in recipe.get("hardware", [])
-              if hw.get("gpu") == gpu["family"] and hw.get("platform") in (None, profile.get("platform"))
-              and ram_class in hw.get("default_ctx_by_ram_class", {})), default=None)
-
-
 def pick_variant(recipe, profile, gpu, ctx=None):
   # The largest context first, and at the same context the larger setup (more streams, a bigger
   # prompt cache) where it fits, so a smaller machine falls back to the variant sized for it.
@@ -1951,10 +1938,8 @@ def pick_variant(recipe, profile, gpu, ctx=None):
     variants = [v for v in variants if v.get("ctx") == ctx]
     if not variants:
       raise LocalError(f"No measured variant with ctx {ctx} (have: {', '.join(str(v['ctx']) for v in recipe.get('variant', []) if v.get('ctx')) or 'none'})")
-  elif (limit := default_ctx_limit(recipe, profile, gpu)) is not None:
-    variants = [v for v in variants if (v.get("ctx") or 0) <= limit]
-    if not variants:
-      return None, f"no variant at or below the {limit} default context"
+  else:
+    variants = [v for v in variants if gpu["family"] not in v.get("ctx_opt_in", [])]
   if not discrete_gpu(gpu):
     variants = [v for v in variants if not discrete_variant(v)] or variants
   reasons = []
@@ -2172,7 +2157,7 @@ def recipe_listing(catalog, profile, running=(), experimental=False, retired=Fal
     else:
       own, variant, reason = None, None, gpu_error
     review = load_review(catalog, runtime) if runtime.get("tier") == "third-party" else {}
-    measured = load_measurement(catalog, recipe, profile, own, ctx=variant.get("ctx")) if variant else {}
+    measured = load_measurement(catalog, recipe, profile, own) if variant else {}
     kind = recipe_kind(recipe)
     field = BEST_FIELDS.get(kind, "recipes")
     cls = match_class(catalog.best, profile, own, field) if own else None
@@ -2250,7 +2235,7 @@ def recipe_installed(rid):
   return os.path.isfile(model_manifest_path(rid))
 
 
-def load_measurement(catalog, recipe, profile, gpu, ctx=None):
+def load_measurement(catalog, recipe, profile, gpu):
   """The bench numbers the catalog recorded for this recipe on this chip: its own
   family's where it has them, else those of a family sharing the class (a GB10's for an N1x)."""
   matches = [hw for hw in recipe.get("hardware", [])
@@ -2259,11 +2244,7 @@ def load_measurement(catalog, recipe, profile, gpu, ctx=None):
   for hw in sorted(matches, key=lambda hw: hw.get("gpu") != gpu["family"])[:1]:
     try:
       with open(os.path.join(catalog.root, hw["measured"]), "rb") as handle:
-        measured = tomllib.load(handle)
-      # A smaller default may be chosen specifically to leave more room than the benchmark did.
-      if ctx is not None and measured.get("ctx") != ctx and default_ctx_limit(recipe, profile, gpu) is not None:
-        return {}
-      return measured
+        return tomllib.load(handle)
     except (OSError, KeyError, tomllib.TOMLDecodeError):
       return {}
   return {}
@@ -4066,11 +4047,8 @@ def voice_variant(recipe, variant, profile, gpu, ctx):
   """Choose the largest setup that fits beside existing workloads."""
   available, gpu_free = free_memory(gpu)
   uma_free = _uma_vram_free_gib(gpu)
-  limit = None if ctx else default_ctx_limit(recipe, profile, gpu)
   for candidate in ordered_variants(recipe, gpu):
-    if limit is not None and (candidate.get("ctx") or 0) > limit:
-      continue
-    if ((not ctx or candidate.get("ctx") == ctx) and fits(candidate, profile, gpu)[0]
+    if ((candidate.get("ctx") == ctx if ctx else gpu["family"] not in candidate.get("ctx_opt_in", [])) and fits(candidate, profile, gpu)[0]
         and candidate["peak_gpu_gib"] <= gpu["memory_gib"]
         and _has_headroom(candidate, available, gpu_free, uma_free)):
       return candidate
@@ -5277,7 +5255,7 @@ def cmd_use(argv):
     say(f"Its largest setup needs {variant['peak_gpu_gib']:g} GiB of GPU memory. "
         f"Using the variant sized for {roomy['peak_gpu_gib']:g} GiB{context}.")
     variant = roomy
-  measured_load = load_measurement(catalog, catalog.recipes[rid], profile, gpu, ctx=variant.get("ctx")).get("load_seconds")
+  measured_load = load_measurement(catalog, catalog.recipes[rid], profile, gpu).get("load_seconds")
   # Before a detached setup leaves this process, so polkit can still ask in the user's session.
   if not args.for_voice:
     raise_gpu_memory(variant, gpu, args.detach)
@@ -7111,7 +7089,7 @@ def shared_listing(record, catalog, profile, dns):
       gpu = recipe_gpu(profile, recipe, manifest.get("gpu"), runtime) if recipe else None
     except LocalError:
       gpu = None
-    measured = load_measurement(catalog, recipe, profile, gpu, ctx=model["ctx"]).get("long", {}) if gpu and recipe else {}
+    measured = load_measurement(catalog, recipe, profile, gpu).get("long", {}) if gpu and recipe else {}
     models.append({
       "recipe": rid,
       "name": model["name"],

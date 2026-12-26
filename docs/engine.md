@@ -96,7 +96,6 @@ class's list in `best.toml`
 in order; `use best` alone lists each kind's pick for this machine and sets nothing up. It checks that the runtime runs on the GPU and that the recipe fits, and
 chooses the largest fitting context, and at the same context the variant with the larger memory peak that fits.
 An empty list ends inheritance from smaller memory classes for that kind.
-A text recipe's `[[hardware]]` entry can set `default_ctx_by_ram_class` to cap automatic context selection for a specific shared-memory GPU and RAM class, for example `{ "32" = 32768 }`. This applies to listings and setup, including `use best`. An explicit `--ctx` uses the regular fit checks, and existing setups keep their saved context. On a profile with such a cap, the engine shows benchmark speeds only for the measured context.
 Fit goes by a card's size, so `use` also checks how much VRAM a shared discrete GPU can give it, counting free VRAM and what running local models hold. It uses the largest context that fits that room. With `--ctx`, it only considers variants at the requested context. The manifest keeps the selected context and records smaller variants at the same context with `variant_for_room` so the update action respects the original setup.
 A GPU class is its family, except that the N1x (`nvidia-n1x`) shares the GB10's (`nvidia-gb10`): the same
 chip, so what either can run depends only on memory. Discrete NVIDIA GPUs are detected through `nvidia-smi` on non-unified platforms and report free VRAM from the driver; an AMD GPU with 4 GiB or more of VRAM is a discrete card, judged by its VRAM alone (what spills into GTT runs from system RAM, too slow to count), with free VRAM from sysfs and the VRAM a model holds from its processes' fdinfo. An Intel Arc card on xe (any xe device but integrated graphics at 00:02.0) is one too: xe gives its VRAM size and use only through its memory-region query (`DRM_XE_DEVICE_QUERY_MEM_REGIONS`), which needs no privilege, and a model's share from `drm-resident-vram0` in fdinfo. A variant whose `peak_ram_gib` is below its `peak_gpu_gib` is sized for a discrete card's own VRAM: unified GPUs, whose GPU memory is RAM, never pick it, and a discrete GPU prefers it at the same context; unified AMD iGPUs with fewer than 8 Compute Units (such as 2-CU display iGPUs like the Radeon 610M) are excluded. When a machine has multiple GPUs, pairs outrank single nodes and discrete GPUs outrank integrated ones regardless of GTT size. With several discrete cards, `use` without `--gpu` picks one that can start the recipe now, then one that could once local models stop; a model set up again stays on its card. `--gpu` takes a family, or a card's own id (NVIDIA UUID or PCI address) where two share one. Measurements keep the family they ran on. `use <recipe>` supports `--ctx`, `--gpu`,
@@ -105,6 +104,7 @@ the runtime's image works on the GPU (its `gpus`) and whether a variant fits the
 RAM. A measurement on the machine's class is not needed; it gives the panel speeds to show, and
 `best.toml`, kept by hand and only for measured classes, decides what is recommended. Admission
 also checks current free RAM and GPU memory. Static fit reserves 8 GiB for the desktop.
+A variant's `ctx_opt_in` lists the GPU families that get it only with `--ctx`.
 Variants sized for N1x laptops can set `n1x_desktop_reserve_gib` for the Linux-visible RAM left after firmware reservations. Regular recipes need an N1x measurement and must reserve at least 6 GiB when they set this field. Experimental recipes can set a smaller positive reserve.
 
 In Tiny (Hyprland alone), the reserve is 6 GiB for every recipe, and an AMD or Intel GPU's memory limit can rise to match. A model that fits only there is refused on the full desktop, both to set up and to start, with a pointer to Tiny. A paired machine keeps the reserve of the mode it runs itself.
@@ -374,9 +374,7 @@ The local models panel watches `network.json` and runs `network --write` when it
 
 Maintainers run [tools/bench](../tools/bench) from a checkout against a running
 model. It imports the checkout engine and uses [bench/context.txt](../bench/context.txt)
-for the long prompt. Below 64K context, it uses a shorter excerpt and leaves space for the chat
-template and reply. The measurement records the actual prompt token count.
-For an image model it times a warmup and three 1024×1024 images through
+for the long prompt. For an image model it times a warmup and three 1024×1024 images through
 `/v1/images/generations` at the recipe's default steps, keeping the median, and the GPU memory
 at its peak. Measurements remain catalog evidence; the benchmark tool
 and prompt corpus do not need to be installed.
