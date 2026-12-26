@@ -881,6 +881,13 @@ check("gpu_used_gib uses peak_gpu_gib for media models and observed gpu_used_gib
       a.gpu_used_gib({"recipe": {"kind": "music"}, "variant": {"peak_ram_gib": 4, "peak_gpu_gib": 8}, "observed": {"gpu_used_gib": 0.2}}) == 8
       and a.gpu_used_gib({"recipe": {"kind": "text"}, "variant": {"peak_ram_gib": 4, "peak_gpu_gib": 23.3}, "observed": {"gpu_used_gib": 22.9}}) == 22.9)
 
+# With two GPUs and nothing measured on either, a model is offered in its build for the stronger one.
+hybrid_nvidia = {"vendor": "nvidia", "family": "nvidia-rtx5070-ti-laptop", "memory_gib": 12.0, "max_memory_gib": 12.0, "vram_class": 12, "compute_cap": "12.0", "unified": False}
+hybrid_intel = {"vendor": "intel", "family": "intel-arc-140v", "memory_gib": 23.1, "max_memory_gib": 23.1, "unified": True}
+hybrid = {"platform": "x86", "ram_gib": 62.0, "ram_class": 64, "gpus": [hybrid_intel, hybrid_nvidia]}
+upscalers = {row["id"] for row in a.recipe_listing(a.load_catalog(), hybrid) if row["kind"] == "upscale" and row["available"]}
+check("a laptop with Intel and NVIDIA graphics is offered the NVIDIA upscaler", upscalers == {"realesrgan-x4plus-nvidia"}, repr(upscalers))
+
 cdi_rt = {"run": {"devices": ["cdi-nvidia"]}}
 check("device_lines binds the selected discrete NVIDIA card by UUID and keeps all for unified NVIDIA",
       a.device_lines(cdi_rt, nv_cards[0]) == ["AddDevice=nvidia.com/gpu=GPU-1111"]
