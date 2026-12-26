@@ -2817,12 +2817,6 @@ def prune_filesets(rid, keep):
       pass
 
 
-def prune_weights(previous):
-  """Drop unused weights from the replaced setup even if another blob cannot be removed."""
-  with contextlib.suppress(OSError):
-    _prune_blobs({blob_path(record) for record in previous.get("files", [])}, best_effort=True)
-
-
 def prune_image(previous):
   """After a setup commits, drop the image it replaced, here and on the peer, unless another
   recipe is set up with it. Podman keeps one that a container still uses."""
@@ -5484,7 +5478,9 @@ def _use_setup(rid, variant, args, catalog, profile, gpu, fresh, measured_load=N
   clear_installing(rid)
   prune_filesets(rid, fileset)
   if previous:
-    prune_weights(previous)
+    # The model runs by now: weights that can't be deleted wait for the next remove.
+    with contextlib.suppress(OSError):
+      prune_blobs({blob_path(record) for record in previous["files"]})
     prune_image(previous)
   refresh_list_cache(catalog, profile)
   write_status(catalog, profile)
@@ -6836,7 +6832,7 @@ def _remove_files(rid, setup_image=None, *, keep_blobs=None, keep_images=()):
   model_dir = os.path.join(data_dir(), "models", rid)
   if os.path.isdir(model_dir):
     shutil.rmtree(model_dir)
-  freed = _prune_blobs(candidates)
+  freed = prune_blobs(candidates)
   kept_images = {other.get("image") for other in survivors}.union(keep_images)
   images = []
   for image in sorted(removed_images - kept_images):
@@ -6845,7 +6841,8 @@ def _remove_files(rid, setup_image=None, *, keep_blobs=None, keep_images=()):
   return freed, images
 
 
-def _prune_blobs(candidates, *, best_effort=False):
+def prune_blobs(candidates):
+  """Drop the weights no file set links any more, of `candidates`, or of them all with None."""
   freed = 0
   # A blob stays only while another recipe's files link it. A link from
   # outside the store, like the --seed copy it was set up from, isn't a
@@ -6863,16 +6860,12 @@ def _prune_blobs(candidates, *, best_effort=False):
       path = os.path.join(directory, name)
       if candidates is not None and path not in candidates:
         continue
-      try:
-        info = os.stat(path)
-        if (info.st_dev, info.st_ino) in used:
-          continue
-        os.unlink(path)
-        if info.st_nlink == 1:
-          freed += info.st_size
-      except OSError:
-        if not best_effort:
-          raise
+      info = os.stat(path)
+      if (info.st_dev, info.st_ino) in used:
+        continue
+      if info.st_nlink == 1:
+        freed += info.st_size
+      os.unlink(path)
   return freed
 
 
