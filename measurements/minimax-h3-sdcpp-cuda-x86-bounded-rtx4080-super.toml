@@ -1,6 +1,6 @@
 # Prompt: A bright yellow paper sailboat drifts across a tranquil blue pond. Ripples spread over the water, late afternoon sunlight sparkles, close up cinematic tracking shot. Gentle sound of water.
 # Additional clips used seeds 4082, 4083 and 4084 respectively. Frame counts include server padding.
-recipe = "minimax-h3-sdcpp-cuda-x86-7g"
+recipe = "minimax-h3-sdcpp-cuda-x86-bounded"
 measured_at = "2026-12-14"
 image = "ghcr.io/omacom/omarchy-local-ai/sdcpp-cuda-x86@sha256:58bc4a16ece15372689a97b8d0be9b48e43f4c0a2f120b364bcfbc90572cb6ee"
 load_seconds = 4.0
