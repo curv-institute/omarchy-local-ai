@@ -2221,6 +2221,8 @@ keyfile = dict(runtime, inputs=dict(runtime["inputs"], key={"file_arg": "--api-k
 check("switching an installed model to a key file is a settings-only update",
       update_for(recipe, keyfile) == {"image": False, "weights": False, "settings": True, "download_bytes": None}
       and a.update_download_bytes(manifest, recipe, keyfile) == 0)
+opted = dict(recipe, hardware=[dict(hw, opt_in_ctx=manifest["variant"]["ctx"]) for hw in recipe["hardware"]])
+check("a context that becomes opt-in is no update for a model that has it", update_for(opted, runtime) is None)
 bad_keyfile = dict(keyfile, inputs=dict(keyfile["inputs"], model={"file_arg": "--model"}))
 check("only the key can map a file argument", any("only the key" in error for error in a.validate_runtime("server", bad_keyfile)))
 override_keyfile = dict(recipe, server={"args": ["--api-key-file=/models/other"]})

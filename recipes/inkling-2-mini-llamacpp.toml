@@ -12,6 +12,8 @@ measured = "measurements/inkling-2-mini-llamacpp-arc-b390.toml"
 [[hardware]]
 gpu = "intel-arc-140v"
 measured = "measurements/inkling-2-mini-llamacpp-arc-140v.toml"
+# 131K took a 32 GB laptop's desktop down (#220), so it needs --ctx there.
+opt_in_ctx = 131072
 
 [[hardware]]
 gpu = "amd-strix-point"
@@ -66,20 +68,10 @@ peak_gpu_gib = 28
 # with default F16 KV cache and DFlash2 at 131K context, within a 32 GB laptop's ~22.5 GiB budget.
 # llama.cpp's cache of other conversations is off: by default it takes up to 8 GiB, and five 20K-token ones took 5.7.
 # Eight saved points in the conversation instead of 32 keep a long one at 20.5 GiB where it grew to 26.2.
-# On an Arc 140V this context took the desktop down (#220), so it needs --ctx there.
 [[variant]]
 ctx = 131072
 peak_ram_gib = 22
 peak_gpu_gib = 21
-args = ["--cache-ram", "0", "--ctx-checkpoints", "8"]
-ctx_opt_in = ["intel-arc-140v"]
-
-# What a 32 GB Arc 140V gets: 3 GiB less than 131K. Measured on Strix Halo with 59K tokens in the
-# conversation: 17.3 GiB of GPU memory and 18.6 GiB of RAM, against 20.1 and 21.5 at 131K with 90K.
-[[variant]]
-ctx = 65536
-peak_ram_gib = 19
-peak_gpu_gib = 18
 args = ["--cache-ram", "0", "--ctx-checkpoints", "8"]
 
 # On a discrete card the weights sit in its VRAM, not RAM.
@@ -87,6 +79,14 @@ args = ["--cache-ram", "0", "--ctx-checkpoints", "8"]
 ctx = 131072
 peak_ram_gib = 4
 peak_gpu_gib = 21
+args = ["--cache-ram", "0", "--ctx-checkpoints", "8"]
+
+# What a 32 GB Arc 140V gets: 3 GiB less than 131K. Measured on Strix Halo with 59K tokens in the
+# conversation: 17.3 GiB of GPU memory and 18.6 GiB of RAM, against 20.1 and 21.5 at 131K with 90K.
+[[variant]]
+ctx = 65536
+peak_ram_gib = 19
+peak_gpu_gib = 18
 args = ["--cache-ram", "0", "--ctx-checkpoints", "8"]
 
 # For a 20 GB discrete card: the 16 GB variant's all-in-VRAM setup and q8_0 KV cache at 160K
