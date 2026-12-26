@@ -96,21 +96,12 @@ class's list in `best.toml`
 in order; `use best` alone lists each kind's pick for this machine and sets nothing up. It checks that the runtime runs on the GPU and that the recipe fits, and
 chooses the largest fitting context, and at the same context the variant with the larger memory peak that fits.
 An empty list ends inheritance from smaller memory classes for that kind.
-On a discrete GPU that something else shares, such as the desktop it drives, `list` and `use` check
-what the card can give a new setup: free VRAM plus what local models would give back if stopped.
-A fresh text setup picks the largest measured context that fits unless you give it an exact `--ctx`.
-The manifest keeps the chosen context and remembers any smaller variant selected at that context
-(`variant_for_room`). For a named recipe, the engine checks the compatible discrete cards
-unless you specify a GPU with `--gpu`. If no variant fits the selected card, `list`
-reports the shortfall and `use` stops before downloading. The panel recommends recipes that can be
-set up by name, and `use best` reports the GPU it selects for its recommendation.
-For a compatible recipe temporarily blocked by VRAM, `list --json` includes
-`setup_blocked_by_vram: true` and a `reason` so the panel can show why setup is unavailable.
+Fit goes by a card's size, so `use` also checks how much VRAM a shared discrete GPU can give it, counting free VRAM and what running local models hold. It uses the largest context that fits that room. A first setup with no variant that fits stops before the download. With `--ctx`, it only considers variants at the requested context. The manifest keeps the selected context and records smaller variants at the same context with `variant_for_room` so the update action respects the original setup.
 A GPU class is its family, except that the N1x (`nvidia-n1x`) shares the GB10's (`nvidia-gb10`): the same
 chip, so what either can run depends only on memory. Discrete NVIDIA GPUs are detected through `nvidia-smi` on non-unified platforms and report free VRAM from the driver; an AMD GPU with 4 GiB or more of VRAM is a discrete card, judged by its VRAM alone (what spills into GTT runs from system RAM, too slow to count), with free VRAM from sysfs and the VRAM a model holds from its processes' fdinfo. An Intel Arc card on xe (any xe device but integrated graphics at 00:02.0) is one too: xe gives its VRAM size and use only through its memory-region query (`DRM_XE_DEVICE_QUERY_MEM_REGIONS`), which needs no privilege, and a model's share from `drm-resident-vram0` in fdinfo. A variant whose `peak_ram_gib` is below its `peak_gpu_gib` is sized for a discrete card's own VRAM: unified GPUs, whose GPU memory is RAM, never pick it, and a discrete GPU prefers it at the same context; unified AMD iGPUs with fewer than 8 Compute Units (such as 2-CU display iGPUs like the Radeon 610M) are excluded. When a machine has multiple GPUs, pairs outrank single nodes and discrete GPUs outrank integrated ones regardless of GTT size. With several discrete cards, `use` without `--gpu` picks one that can start the recipe now, then one that could once local models stop; a model set up again stays on its card. `--gpu` takes a family, or a card's own id (NVIDIA UUID or PCI address) where two share one. Measurements keep the family they ran on. `use <recipe>` supports `--ctx`, `--gpu`,
-`--seed`. A recipe is offered (`list`'s `available`) when the runtime's image works on the GPU (its `gpus`)
-and a variant fits the GPU's memory and RAM, including the discrete VRAM check for new setups.
-A measurement on the machine's class is not needed; it gives the panel speeds to show, and
+`--seed`. Two questions decide which recipes a machine is offered (`list`'s `available`): whether
+the runtime's image works on the GPU (its `gpus`) and whether a variant fits the GPU's memory and
+RAM. A measurement on the machine's class is not needed; it gives the panel speeds to show, and
 `best.toml`, kept by hand and only for measured classes, decides what is recommended. Admission
 also checks current free RAM and GPU memory. Static fit reserves 8 GiB for the desktop.
 Variants sized for N1x laptops can set `n1x_desktop_reserve_gib` for the Linux-visible RAM left after firmware reservations. Regular recipes need an N1x measurement and must reserve at least 6 GiB when they set this field. Experimental recipes can set a smaller positive reserve.
