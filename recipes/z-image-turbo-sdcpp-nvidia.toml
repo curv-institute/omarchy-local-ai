@@ -42,11 +42,12 @@ peak_ram_gib = 4
 peak_gpu_gib = 12
 
 # For a card with less, such as a GTX 1080 Ti: --offload-to-cpu keeps the weights in RAM and loads each
-# onto the card when it's needed. Measured the same way: 7.1 to 7.7 GiB of VRAM and 10.9 GiB of RAM.
+# onto the card when it's needed, and --max-vram leaves an 8 GB card room for the desktop. Measured the
+# same way: 5.6 GiB of VRAM and 10.8 GiB of RAM.
 [[variant]]
 peak_ram_gib = 12
-peak_gpu_gib = 8
-args = ["--offload-to-cpu"]
+peak_gpu_gib = 6.5
+args = ["--offload-to-cpu", "--max-vram", "5"]
 
 # Tiled VAE decoding, as in z-image-turbo-sdcpp.
 [server]

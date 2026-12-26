@@ -42,11 +42,12 @@ peak_ram_gib = 6
 peak_gpu_gib = 10
 
 # For an 8 GB card: --offload-to-cpu keeps the weights in RAM and loads each onto the card when it's
-# needed. Measured the same way: 5.9 to 7.0 GiB of VRAM and 7.6 GiB of RAM.
+# needed, and --max-vram leaves room for the desktop. Measured the same way: 5.7 GiB of VRAM, and
+# about 8 GiB of RAM.
 [[variant]]
 peak_ram_gib = 8
-peak_gpu_gib = 7.5
-args = ["--offload-to-cpu"]
+peak_gpu_gib = 6.5
+args = ["--offload-to-cpu", "--max-vram", "5"]
 
 # Tiled VAE decoding, as in flux2-klein-4b-sdcpp.
 [server]

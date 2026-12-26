@@ -13,5 +13,5 @@ checked = [
   "Isolation: ran with a read-only root and weights, tmpfs at /tmp, no capabilities and no-new-privileges, under Docker rather than Podman. With --network none, an outbound request fails.",
   "Authentication: /v1/models, the status endpoint and /v1/images/generations returned 401 without the key or with a wrong one; the first two returned 200 and the last an image with it. The key is not in the server's arguments.",
   "Generation: FLUX.2 Klein 4B and Z-Image Turbo made clean 1024x1024 images, with and without --offload-to-cpu, and again with fp16, bf16 and cooperative matrices off.",
-  "Lifecycle: the server exited 0 within 2.1 seconds of SIGTERM after generation.",
+  "Lifecycle: the server stopped within 2.1 seconds of SIGTERM after generation, with exit code 0. With --max-vram, 3 of 50 stops ended in a segfault instead, at least 2 of them in the shader compiler of NVIDIA's driver (620.70.06), after the image was returned.",
 ]
