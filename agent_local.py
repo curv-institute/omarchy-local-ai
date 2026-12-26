@@ -2818,10 +2818,9 @@ def prune_filesets(rid, keep):
 
 
 def prune_weights(previous):
-  """After a setup commits, drop the weights only the one it replaced used: no file set links them any more."""
-  for path in {blob_path(record) for record in previous["files"]}:
-    if os.path.isfile(path) and os.stat(path).st_nlink == 1:
-      os.unlink(path)
+  """Drop unused weights from the replaced setup even if another blob cannot be removed."""
+  with contextlib.suppress(OSError):
+    _prune_blobs({blob_path(record) for record in previous.get("files", [])}, best_effort=True)
 
 
 def prune_image(previous):
@@ -6834,6 +6833,16 @@ def _remove_files(rid, setup_image=None, *, keep_blobs=None, keep_images=()):
   model_dir = os.path.join(data_dir(), "models", rid)
   if os.path.isdir(model_dir):
     shutil.rmtree(model_dir)
+  freed = _prune_blobs(candidates)
+  kept_images = {other.get("image") for other in survivors}.union(keep_images)
+  images = []
+  for image in sorted(removed_images - kept_images):
+    if subprocess.run(["podman", "rmi", image], capture_output=True).returncode == 0:
+      images.append(image)
+  return freed, images
+
+
+def _prune_blobs(candidates, *, best_effort=False):
   freed = 0
   # A blob stays only while another recipe's files link it. A link from
   # outside the store, like the --seed copy it was set up from, isn't a
@@ -6851,18 +6860,17 @@ def _remove_files(rid, setup_image=None, *, keep_blobs=None, keep_images=()):
       path = os.path.join(directory, name)
       if candidates is not None and path not in candidates:
         continue
-      info = os.stat(path)
-      if (info.st_dev, info.st_ino) in used:
-        continue
-      if info.st_nlink == 1:
-        freed += info.st_size
-      os.unlink(path)
-  kept_images = {other.get("image") for other in survivors}.union(keep_images)
-  images = []
-  for image in sorted(removed_images - kept_images):
-    if subprocess.run(["podman", "rmi", image], capture_output=True).returncode == 0:
-      images.append(image)
-  return freed, images
+      try:
+        info = os.stat(path)
+        if (info.st_dev, info.st_ino) in used:
+          continue
+        os.unlink(path)
+        if info.st_nlink == 1:
+          freed += info.st_size
+      except OSError:
+        if not best_effort:
+          raise
+  return freed
 
 
 def cmd_profile(argv):

@@ -1390,12 +1390,18 @@ old = {"dest": "w/model.gguf", "size": 3, "sha256": hashlib.sha256(b"old").hexdi
 new = {"dest": "w/model.gguf", "size": 3, "sha256": hashlib.sha256(b"new").hexdigest()}
 plant(old, b"old")
 plant(new, b"new")
+with patch.object(a.os, "unlink", side_effect=PermissionError) as unlink:
+  a.prune_weights({"files": [old, new]})
+check("an update tries the remaining weights after an unlink fails", unlink.call_count == 2)
 first_set = a.materialize("swap", [old], {"model": "w/model.gguf"})
 second_set = a.materialize("swap", [new], {"model": "w/model.gguf"})
 check("each file set gets its own directory", first_set != second_set)
 check("setting up a new file set leaves the previous one intact", Path(a.fileset_dir("swap", first_set), "w/model.gguf").read_bytes() == b"old")
 a.prune_filesets("swap", second_set)
+seed_copy = Path(os.environ["HOME"]) / "swap-seed"
+os.link(a.blob_path(old), seed_copy)
 a.prune_weights({"files": [old, new]})
+check("an update leaves the original seed intact", seed_copy.read_bytes() == b"old")
 check("an update drops the weights only the old setup used", [os.path.exists(a.blob_path(record)) for record in (old, new)] == [False, True])
 
 # Exercise typed unit generation, then the real Quadlet parser without starting services.
