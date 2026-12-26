@@ -11,4 +11,6 @@ checked = [
   "build: images/upscale/Containerfile builds xinntao/Real-ESRGAN-ncnn-vulkan at commit 37026f49824c5cf84062e7c6a5dd71445dcf610f on pinned Ubuntu 24.04 for amd64 and arm64, strips realesrgan-ncnn-vulkan, and installs Mesa Vulkan drivers, libegl1/libx11-6/libxext6 for NVIDIA CDI Vulkan ICD loading, ImageMagick, cwebp, and upscale-server; built and published as 37026f49-335 by .github/workflows/images.yml (run 51895686029)",
   "behavior: loads NCNN .param/.bin weights from local read-only --models path only; carries no weights; requires Authorization: Bearer key from --api-key-file or UPSCALE_API_KEY on all routes; sets XDG_CACHE_HOME=/tmp for read-only rootfs",
   "acceptance (2026-12-26): pulled anonymously from GHCR on RTX 5090 Laptop under --read-only --tmpfs /tmp --network none --device nvidia.com/gpu=all; Vulkan enumerates RTX 5090 Laptop GPU as device 0 and serves authenticated /health, /props, and /v1/images/upscale",
+  "AMD (2026-12-26): on Strix Halo through the engine, with Mesa 25.2.8 (RADV), upscaled 512x512, 1920x1080 and 2560x1440 pictures; 512x512 and 1920x1080 results with 256 and 512 pixel tiles matched at 52 dB PSNR or better",
+  "Intel (2026-12-26): on Arc B390 through the engine, with Mesa 25.2.8 (ANV), upscaled 512x512 and 1920x1080 pictures; the 512x512 result matched Strix Halo's at 52 dB PSNR",
 ]
