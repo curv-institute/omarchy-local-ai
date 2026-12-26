@@ -2817,6 +2817,13 @@ def prune_filesets(rid, keep):
       pass
 
 
+def prune_weights(previous):
+  """After a setup commits, drop the weights only the one it replaced used: no file set links them any more."""
+  for path in {blob_path(record) for record in previous["files"]}:
+    if os.path.isfile(path) and os.stat(path).st_nlink == 1:
+      os.unlink(path)
+
+
 def prune_image(previous):
   """After a setup commits, drop the image it replaced, here and on the peer, unless another
   recipe is set up with it. Podman keeps one that a container still uses."""
@@ -5475,6 +5482,7 @@ def _use_setup(rid, variant, args, catalog, profile, gpu, fresh, measured_load=N
   clear_installing(rid)
   prune_filesets(rid, fileset)
   if previous:
+    prune_weights(previous)
     prune_image(previous)
   refresh_list_cache(catalog, profile)
   write_status(catalog, profile)
