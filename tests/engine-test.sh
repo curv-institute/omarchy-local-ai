@@ -312,9 +312,9 @@ with (patch.object(a, "load_catalog", return_value=cards_cat), patch.object(a, "
       patch.object(a, "local_held_vram_gib", return_value=0.0), patch.object(a, "load_measurement", return_value={}), patch.object(a, "detach_use", return_value=0) as detached):
   a.cmd_use(["cards", "--detach"])
   placed = detached.call_args.kwargs
-  a.cmd_use(["cards", "--detach", "--gpu", "nvidia-rtx4090"])
-  check("use sets up on the card with room, and --gpu keeps to the one it names",
-        placed["gpu"] is nv_small and placed["variant"]["ctx"] == 65536 and detached.call_args.kwargs["gpu"] is nv_big, repr(placed))
+  check("use sets up on the card with room", placed["gpu"] is nv_small and placed["variant"]["ctx"] == 65536, repr(placed))
+  raises("--gpu keeps to the card it names, even one without room",
+         lambda: a.cmd_use(["cards", "--detach", "--gpu", "nvidia-rtx4090"]), "needs 11 GiB of GPU memory, and other apps leave 6.0 GiB")
 
 with patch.object(a, "platform_name", return_value="aarch64-n1x"), patch.object(a, "amd_gpus", return_value=[]), patch.object(a, "intel_gpus", return_value=[]), patch.object(a, "meminfo", return_value={"MemTotal": 120 * 2**30}), \
      patch.object(a, "_nvidia_smi", return_value=[]):
@@ -2754,6 +2754,16 @@ with tempfile.TemporaryDirectory() as fake_overlay:
   child_terminated = len(spawned_procs) == 1 and spawned_procs[0].returncode is not None and spawned_procs[0].returncode < 0
   check("ensure_image stops promptly on cancel and cleans its temp dir", cancelled_ok and elapsed < 5.0 and child_terminated and not list(Path(a.data_dir(), "staging").glob("podman-pull-*")) and a.load_installing("puller-cancel").get("pull_tmp") == "", f"cancelled={cancelled_ok} elapsed={elapsed:.2f}s rc={spawned_procs[0].returncode if spawned_procs else None}")
   a.clear_installing("puller-cancel")
+
+# A first setup on a card that other apps leave too little of stops before it downloads (#200).
+for free_vram, held, present, sets_up in ((13.6, 0, None, False), (15.2, 0, None, True), (4.0, 11.5, None, True), (13.6, 0, {}, True)):
+  with patch.object(a, "load_catalog", return_value=cat), patch.object(a, "machine_profile", return_value=card_profile), patch.object(a, "recipe_gpu", return_value=card_16), patch.object(a, "compatibility", return_value=(full_variant, "")), patch.object(a, "free_memory", return_value=(40.0, free_vram)), patch.object(a, "local_held_vram_gib", return_value=held), patch.object(a, "load_model", return_value=present), patch.object(a, "raise_gpu_memory"), patch.object(a, "Lock"), patch.object(a, "_use_setup", return_value=0) as setup, patch.object(a, "write_status"):
+    if sets_up:
+      a.cmd_use([rid])
+    else:
+      raises("a card without room for a new model is refused with what it has", lambda: a.cmd_use([rid]), "needs 15 GiB of GPU memory, and other apps leave 13.6 GiB")
+    check(f"{free_vram} GiB free and {held} held {'sets up' if sets_up else 'stops before the download'}{'' if present is None else ' again'}", setup.called == sets_up)
+  a.clear_installing(rid)
 
 # _use_setup pulls the runtime image in parallel with missing weight downloads, and cancels the sibling on failure.
 missing_file = [{"repo": "org/m", "revision": "a" * 40, "path": "model.gguf", "dest": "model.gguf", "size": 1024, "sha256": "c" * 64, "license": "mit"}]

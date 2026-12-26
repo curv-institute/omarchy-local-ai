@@ -1968,6 +1968,11 @@ def local_held_vram_gib(gpu):
   return gib(held)
 
 
+def vram_room_gib(gpu):
+  """What a discrete card could give a model: its free VRAM and what stopping every local model would free."""
+  return free_memory(gpu)[1] + local_held_vram_gib(gpu)
+
+
 def roomy_variant(recipe, variant, profile, gpu, *, allow_shorter=False):
   """The variant to set up on a discrete card that something besides local models shares, such
   as the desktop it drives. Fit goes by the card's size, so the largest variant can fit a card
@@ -1976,7 +1981,7 @@ def roomy_variant(recipe, variant, profile, gpu, *, allow_shorter=False):
   can give. An explicitly requested context can only use variants at that context."""
   if not discrete_gpu(gpu) or variant["peak_gpu_gib"] <= 0:
     return variant
-  room = free_memory(gpu)[1] + local_held_vram_gib(gpu)
+  room = vram_room_gib(gpu)
   if variant["peak_gpu_gib"] <= room:
     return variant
   ctx = variant.get("ctx")
@@ -5250,6 +5255,10 @@ def cmd_use(argv):
     say(f"Its largest setup needs {variant['peak_gpu_gib']:g} GiB of GPU memory. "
         f"Using the variant sized for {roomy['peak_gpu_gib']:g} GiB{context}.")
     variant = roomy
+  if not args.for_voice and discrete_gpu(gpu) and load_model(rid) is None and variant["peak_gpu_gib"] > (room := vram_room_gib(gpu)):
+    # Before the download: a first setup that couldn't start even with every local model stopped.
+    raise LocalError(f"{rid} needs {variant['peak_gpu_gib']:g} GiB of GPU memory, and other apps leave {floor_gib(room)} GiB. "
+                     "Close the ones using the GPU and try again.", short="Not enough GPU memory")
   measured_load = load_measurement(catalog, catalog.recipes[rid], profile, gpu).get("load_seconds")
   # Before a detached setup leaves this process, so polkit can still ask in the user's session.
   if not args.for_voice:
