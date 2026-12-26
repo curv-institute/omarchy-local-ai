@@ -1441,6 +1441,8 @@ def validate_recipe(rid, recipe, runtimes, root=None, invalid_runtimes=()):
       errors.append(f"{where}.hardware[{index}].ram_class: measurements are per chip, not per RAM class")
     if "vram_class" in entry:
       errors.append(f"{where}.hardware[{index}].vram_class: measurements are per chip, not per VRAM class")
+    if "opt_in_ctx" in entry and entry["opt_in_ctx"] not in [v.get("ctx") for v in recipe.get("variant", []) if isinstance(v, dict)]:
+      errors.append(f"{where}.hardware[{index}].opt_in_ctx: must be the context of a variant")
     if not _safe_string(entry.get("gpu"), f"{where}.hardware[{index}].gpu", errors):
       continue
     if "platform" in entry and not _safe_string(entry.get("platform"), f"{where}.hardware[{index}].platform", errors):
@@ -1924,6 +1926,11 @@ def ordered_variants(recipe, gpu):
                 key=lambda v: (v.get("ctx") or 0, discrete and discrete_variant(v), v["peak_ram_gib"]), reverse=True)
 
 
+def opt_in_ctx(recipe, gpu):
+  """The context a recipe gives this chip only when `--ctx` asks for it, or 0."""
+  return next((hw["opt_in_ctx"] for hw in recipe.get("hardware", []) if hw.get("gpu") == gpu["family"] and "opt_in_ctx" in hw), 0)
+
+
 def pick_variant(recipe, profile, gpu, ctx=None):
   # The largest context first, and at the same context the larger setup (more streams, a bigger
   # prompt cache) where it fits, so a smaller machine falls back to the variant sized for it.
@@ -1935,6 +1942,8 @@ def pick_variant(recipe, profile, gpu, ctx=None):
     variants = [v for v in variants if v.get("ctx") == ctx]
     if not variants:
       raise LocalError(f"No measured variant with ctx {ctx} (have: {', '.join(str(v['ctx']) for v in recipe.get('variant', []) if v.get('ctx')) or 'none'})")
+  else:
+    variants = [v for v in variants if v.get("ctx") != opt_in_ctx(recipe, gpu)]
   if not discrete_gpu(gpu):
     variants = [v for v in variants if not discrete_variant(v)] or variants
   reasons = []
@@ -4047,8 +4056,9 @@ def voice_variant(recipe, variant, profile, gpu, ctx):
   """Choose the largest setup that fits beside existing workloads."""
   available, gpu_free = free_memory(gpu)
   uma_free = _uma_vram_free_gib(gpu)
+  skipped = opt_in_ctx(recipe, gpu)
   for candidate in ordered_variants(recipe, gpu):
-    if ((not ctx or candidate.get("ctx") == ctx) and fits(candidate, profile, gpu)[0]
+    if ((candidate.get("ctx") == ctx if ctx else candidate.get("ctx") != skipped) and fits(candidate, profile, gpu)[0]
         and candidate["peak_gpu_gib"] <= gpu["memory_gib"]
         and _has_headroom(candidate, available, gpu_free, uma_free)):
       return candidate

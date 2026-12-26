@@ -532,6 +532,16 @@ check("integrated graphics on xe with no name of its own is named by its device 
 (drm / "devices" / "0000:00:02.0" / "driver").symlink_to(drm / "drivers" / "i915")
 check("integrated graphics on the older i915 driver is no GPU", a.intel_gpus(64, str(drm)) == [])
 
+# A 32 GB Arc 140V gets Inkling with 64K unless asked for more: 131K took its desktop down (#220).
+inkling = a.load_catalog().recipes["inkling-2-mini-llamacpp"]
+for family, ctx, want in (("intel-arc-140v", None, 65536), ("intel-arc-140v", 131072, 131072), ("intel-arc-b390", None, 131072)):
+  igpu = {"vendor": "intel", "family": family, "memory_gib": 23.1, "max_memory_gib": 23.1, "unified": True}
+  laptop = {"platform": "x86", "ram_gib": 30.8, "ram_class": 32, "gpus": [igpu]}
+  picked = a.pick_variant(inkling, laptop, igpu, ctx)[0]
+  check(f"Inkling on a 32 GB {family} with ctx {ctx} gets {want}", picked["ctx"] == want, repr(picked))
+  with patch.object(a, "free_memory", return_value=(28.0, 23.0)):
+    check(f"Voice picks the same Inkling on a 32 GB {family} with ctx {ctx}", a.voice_variant(inkling, picked, laptop, igpu, ctx)["ctx"] == want)
+
 # Weak display-only AMD iGPUs (< 8 CUs, e.g. Radeon 610M / gfx1036) are excluded, while
 # compute-capable APUs and discrete AMD cards remain.
 kfd = Path(os.environ["HOME"]) / "amd-kfd"
@@ -2214,6 +2224,8 @@ keyfile = dict(runtime, inputs=dict(runtime["inputs"], key={"file_arg": "--api-k
 check("switching an installed model to a key file is a settings-only update",
       update_for(recipe, keyfile) == {"image": False, "weights": False, "settings": True, "download_bytes": None}
       and a.update_download_bytes(manifest, recipe, keyfile) == 0)
+opted = dict(recipe, hardware=[dict(hw, opt_in_ctx=manifest["variant"]["ctx"]) for hw in recipe["hardware"]])
+check("a context that becomes opt-in is no update for a model that has it", update_for(opted, runtime) is None)
 bad_keyfile = dict(keyfile, inputs=dict(keyfile["inputs"], model={"file_arg": "--model"}))
 check("only the key can map a file argument", any("only the key" in error for error in a.validate_runtime("server", bad_keyfile)))
 override_keyfile = dict(recipe, server={"args": ["--api-key-file=/models/other"]})
