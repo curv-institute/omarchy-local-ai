@@ -4,7 +4,8 @@
 # Built on NVIDIA's PyTorch container, which has the nvcc, Triton and PyTorch the recipe pins its kernels to, then
 # unpacked onto debian:trixie-slim with only what the server and /opt/omarchy/prepare need:
 # - tensorfold-dsv41 (the server) and tf-dsv41-engram-pack (prepare), both static but for libc.
-# - libtfgrammar for tool calls and structured output, and the libcublasLt.so.13 and libnccl.so.2 the engine dlopens.
+# - libtfgrammar for tool calls and structured output, libturbojpeg and libwebpdecoder for native vision, and the
+#   libcublasLt.so.13 and libnccl.so.2 the engine dlopens.
 # - assets/: the recipe's Triton kernels compiled for sm_121, RoPE tables and Engram token map. They depend on the
 #   checkpoint's config and tokenizer (pinned below), the context and engine.env, and on neither weights nor a GPU.
 #   A build of the same pins gives the same bytes.
@@ -35,6 +36,31 @@ RUN apt-get update && \
     cp nccl/usr/share/doc/libnccl2/copyright /opt/cuda/doc/NCCL-LICENSE.txt && \
     rm -rf /tmp/*
 
+# PNG is built into the engine; JPEG and WebP go through these two pinned decoders, which the engine loads from
+# <binary dir>/../lib.
+FROM ${DEBIAN} AS codecs
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends ca-certificates curl cmake gcc libc6-dev make && \
+    rm -rf /var/lib/apt/lists/* && \
+    mkdir -p /opt/codecs/lib /opt/codecs/doc && \
+    curl -fsSL --retry 3 -o /tmp/libjpeg-turbo.tar.gz "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.1.4.1/libjpeg-turbo-3.1.4.1.tar.gz" && \
+    echo "ecae8008e2cc9ade2f2c1bb9d5e6d4fb73e7c433866a056bd82980741571a022  /tmp/libjpeg-turbo.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/libjpeg-turbo.tar.gz -C /tmp && \
+    cmake -S /tmp/libjpeg-turbo-3.1.4.1 -B /tmp/build-jpeg -DCMAKE_BUILD_TYPE=Release -DENABLE_SHARED=ON -DENABLE_STATIC=OFF -DWITH_TURBOJPEG=ON -DWITH_JAVA=OFF && \
+    cmake --build /tmp/build-jpeg --target turbojpeg -j"$(nproc)" && \
+    cp -a /tmp/build-jpeg/libturbojpeg.so.0* /opt/codecs/lib/ && \
+    cp /tmp/libjpeg-turbo-3.1.4.1/LICENSE.md /opt/codecs/doc/libjpeg-turbo-LICENSE.md && \
+    cp /tmp/libjpeg-turbo-3.1.4.1/README.ijg /opt/codecs/doc/libjpeg-turbo-README.ijg && \
+    curl -fsSL --retry 3 -o /tmp/libwebp.tar.gz "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0.tar.gz" && \
+    echo "e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564  /tmp/libwebp.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/libwebp.tar.gz -C /tmp && \
+    cmake -S /tmp/libwebp-1.6.0 -B /tmp/build-webp -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF -DWEBP_BUILD_VWEBP=OFF -DWEBP_BUILD_WEBPINFO=OFF -DWEBP_BUILD_WEBPMUX=OFF -DWEBP_BUILD_EXTRAS=OFF -DWEBP_BUILD_LIBWEBPMUX=OFF && \
+    cmake --build /tmp/build-webp --target webpdecoder -j"$(nproc)" && \
+    cp -a /tmp/build-webp/libwebpdecoder.so.3* /opt/codecs/lib/ && \
+    cp /tmp/libwebp-1.6.0/COPYING /opt/codecs/doc/libwebp-BSD-3-Clause.txt && \
+    cp /tmp/libwebp-1.6.0/PATENTS /opt/codecs/doc/libwebp-PATENTS && \
+    rm -rf /tmp/libjpeg-turbo* /tmp/build-jpeg /tmp/libwebp* /tmp/build-webp
+
 FROM ${PYTORCH} AS build
 ARG ZIG_VERSION=0.17.0
 ARG ZIG_SHA256=9e8d11661d4ae3bd57702a3832781e23ad151dde5798e16a5ccd503f65234ff8
@@ -55,7 +81,7 @@ RUN printf '%s\n' '#!/bin/bash' '# fetch <dir> <repo> <commit>: that commit alon
 
 # MiaAI-Lab's one-Spark recipe: the engine patches and settings.
 ARG RECIPE_REPO=https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-One-DGX-Spark.git
-ARG RECIPE_REF=b08c3201e943558f85cfce5b90d933b53051b542
+ARG RECIPE_REF=126bd562b63e1f36eb77335e8a48c2bf59fee9c7
 RUN fetch /recipe "${RECIPE_REPO}" "${RECIPE_REF}"
 
 ARG TF_REPO=https://github.com/ashhart/TensorFold.git
@@ -95,14 +121,14 @@ RUN cd /tensorfold && \
 # conversations at TensorFold's default of 256 MiB (about 150K tokens) instead of the recipe's 32, so an agent and its
 # subagents don't evict each other.
 ARG CONTEXT=262144
-RUN env -i PATH="$PATH" HOME=/tmp TP=1 CONTEXT=${CONTEXT} POOL_TOKENS=${CONTEXT} VISION=0 DRAFTS=1 SESSION_RAM_MIB=256 MODEL_DIR=/model \
+RUN env -i PATH="$PATH" HOME=/tmp TP=1 CONTEXT=${CONTEXT} POOL_TOKENS=${CONTEXT} VISION=1 SESSION_DISK=0 DRAFTS=1 SESSION_RAM_MIB=256 MODEL_DIR=/model \
       CACHE_ROOT=/tmp/cache STATE_DIR=/tmp/state bash -c \
-      'cd /recipe && source ./scripts/config.sh && dsv41_engine_env E && printf "%s\n" "${E[@]}" TF_TP_RANK=0 TF_TP_DEVICE=0' | \
+      'cd /recipe && source ./scripts/config.sh && dsv41_engine_env E && printf "%s\n" "${E[@]}" TF_DSV41_VISION_CACHE=0 TF_TP_RANK=0 TF_TP_DEVICE=0' | \
       grep -vE '^TF_DSV41_(PREPARED|PREPARED_WRITE|CALIB_DIR|SESSION_DISK|SESSION_DISK_GIB|SESSION_DISK_MIN)=' | \
       sed -e 's#^TF_DSV41_ASSETS=.*#TF_DSV41_ASSETS=/opt/omarchy/assets#' -e 's#^TF_DSV41_ENGRAM_DIR=.*#TF_DSV41_ENGRAM_DIR=/prepared/engram#' \
       > /tmp/engine.env && \
     install -D -m 0644 /tmp/engine.env /opt/omarchy/engine.env && \
-    grep -qx "TF_DSV41_CONTEXT=${CONTEXT}" /opt/omarchy/engine.env && grep -qx TF_DSV41_IMAGES=0 /opt/omarchy/engine.env
+    grep -qx "TF_DSV41_CONTEXT=${CONTEXT}" /opt/omarchy/engine.env && grep -qx TF_DSV41_IMAGES=native /opt/omarchy/engine.env && grep -qx TF_DSV41_VISION_NATIVE=1 /opt/omarchy/engine.env
 
 # What the recipe's scripts/generate_assets.sh makes, with the revisions its config.sh names and the folders it mounts
 # them at (/ref, /tools): the kernels' line tables keep those names and the files' times, hence the touch.
@@ -126,6 +152,7 @@ RUN set -a && . /opt/omarchy/engine.env && set +a && \
     PYTHONPATH=/ref/src python3 $t/dsv41_rope_tables.py --config /model/config.json --rows $((CONTEXT + 2048)) --out $a/rope.bin && \
     python3 $t/triton_fill.py sigs --py /ref/src --out $a/sigs.json && \
     /out/bin/tf-dsv41-assets aot-needs $a/sigs.json $a/needs-r0.json && \
+    python3 /recipe/scripts/prefill_dtopk.py $a/sigs.json $a/needs-r0.json && \
     python3 $t/triton_fill.py compile --py /ref/src --needs $a/needs-r0.json --options $t/dsv41_triton_options.json \
       --arch ${SM} --have $a/aot --out $a/aot && \
     test -s $a/aot/aot.json && cp /ref/LICENSE /opt/tensorfold/share/doc/tensorfold/LICENSE-kernels
@@ -137,15 +164,17 @@ RUN apt-get update && \
 COPY --from=cuda /opt/cuda/lib /opt/cuda/lib
 COPY --from=cuda /opt/cuda/doc /opt/tensorfold/share/doc/tensorfold
 COPY --from=build /opt/tensorfold /opt/tensorfold
+COPY --from=codecs /opt/codecs/lib/ /opt/tensorfold/lib/
+COPY --from=codecs /opt/codecs/doc/ /opt/tensorfold/share/doc/tensorfold/
 COPY --from=build /opt/omarchy /opt/omarchy
 COPY --chmod=755 scripts/prepare scripts/serve /opt/omarchy/
 ARG TF_REF=83b5b7f186570f74066f31454b43f499d54a8628
-ARG RECIPE_REF=b08c3201e943558f85cfce5b90d933b53051b542
+ARG RECIPE_REF=126bd562b63e1f36eb77335e8a48c2bf59fee9c7
 LABEL org.omarchy.tf.ref=${TF_REF} org.omarchy.tf.recipe=${RECIPE_REF} \
       org.opencontainers.image.source="https://github.com/omacom/omarchy-local-ai" \
-      org.opencontainers.image.licenses="Apache-2.0 AND MIT AND BSD-3-Clause AND LicenseRef-NVIDIA-CUDA-EULA"
+      org.opencontainers.image.licenses="Apache-2.0 AND MIT AND BSD-3-Clause AND IJG AND Zlib AND LicenseRef-NVIDIA-CUDA-EULA"
 ENV PATH=/opt/tensorfold/bin:/opt/omarchy:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     LD_LIBRARY_PATH=/opt/tensorfold/lib:/opt/cuda/lib \
     HOME=/tmp TENSORFOLD_NO_UPDATE_CHECK=1 HF_HUB_OFFLINE=1
-RUN ! ldd /opt/tensorfold/bin/* /opt/tensorfold/lib/*.so /opt/cuda/lib/*.so.* | grep 'not found' | grep -qv 'libcuda\.so\.1'
+RUN ! ldd /opt/tensorfold/bin/* /opt/tensorfold/lib/*.so /opt/tensorfold/lib/*.so.* /opt/cuda/lib/*.so.* | grep 'not found' | grep -qv 'libcuda\.so\.1'
 WORKDIR /tmp

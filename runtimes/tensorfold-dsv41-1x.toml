@@ -1,10 +1,10 @@
 # DeepSeek-V4.1-Flash-1214 on one DGX Spark: TensorFold's native Zig engine (ashhart/TensorFold) with MiaAI-Lab's
-# One-DGX-Spark patches, unpacked onto debian:trixie-slim by images/tensorfold-dsv41-1x. The image carries the
-# recipe's engine settings and the kernels compiled for them, so it serves this checkpoint at a 262,144-token context
-# with four streams, and nothing else.
-image = "ghcr.io/omacom/omarchy-local-ai/tensorfold-dsv41-1x@sha256:ec224091e40fe9ae023486f44e70d4e9382e5bbd68fdbebf09d4db9052401d1b"
+# One-DGX-Spark v2.0.0 patches, unpacked onto debian:trixie-slim by images/tensorfold-dsv41-1x. The image carries the
+# recipe's engine settings (including embedded native CUDA vision) and the kernels compiled for them, so it serves this
+# checkpoint at a 262,144-token context with four streams, and nothing else.
+image = "ghcr.io/omacom/omarchy-local-ai/tensorfold-dsv41-1x@sha256:b772d8cf2429d4ff0e0e9c3346bbaff9a3dc293d5c7b4ffdb67120ac4a85bb09"
 tier = "third-party"
-review = "reviews/tensorfold-dsv41-1x-ec224091e40f.toml"
+review = "reviews/tensorfold-dsv41-1x-b772d8cf2429.toml"
 port = 8888
 command = ["/opt/omarchy/serve", "--host", "0.0.0.0", "--port", "8888"]
 health = { probe = ["curl", "-fsS", "--max-time", "4", "http://127.0.0.1:8888/health"] }
