@@ -2,7 +2,7 @@ name = "DeepSeek V4.1 Flash"
 runtime = "tensorfold-dsv41-1x"
 vendor = "deepseek"
 architecture = "moe"
-input = ["text"]
+input = ["text", "image"]
 # For trying by name: it fits only with Omarchy in Tiny (omarchy system tiny on), where it leaves about 4 GiB free, and
 # its quality at 1.55 bits is unmeasured.
 experimental = true
@@ -28,9 +28,11 @@ license = "mit"
 files = ["model-00047-of-00048.safetensors", "model-00048-of-00048.safetensors", "model.safetensors.index.json", "config.json"]
 dest = "engram"
 
-# 107.6 GiB of weights, 113 GiB once loaded with its KV pool, CUDA graphs and workspaces, and 114 at its peak in use.
-# Measured with Omarchy in Tiny (Hyprland alone), where 3.6 GiB stayed free at the lowest. The full desktop's 8 GiB
-# reserve doesn't fit beside it, so it runs only in Tiny, and large apps don't fit next to it. The recipe's 1M window and images need a headless Spark.
+# 107.6 GiB of weights, 113.7 GiB once loaded with its KV pool, CUDA graphs and workspaces, and 114 at its peak in use;
+# native CUDA vision streams on demand (0 MiB idle). Measured with Omarchy in Tiny (Hyprland alone), where 3.0 GiB
+# stayed free at the lowest in tools/bench and 3.46 GiB through vision, a 122K-token prompt and four streams. The full
+# desktop's 8 GiB reserve doesn't fit beside it, so it runs only in Tiny, and large apps don't fit next to it. The
+# recipe's 1M window needs a headless Spark with spark-attic.
 [[variant]]
 ctx = 262144
 peak_ram_gib = 114
